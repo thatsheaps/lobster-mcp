@@ -1,0 +1,70 @@
+CREATE TABLE IF NOT EXISTS lobster_users (
+  id serial PRIMARY KEY,
+  email text NOT NULL,
+  name text,
+  company text,
+  status text NOT NULL DEFAULT 'pending',
+  personal_key_hash text UNIQUE,
+  ns_key_enc text,
+  ns_account_id integer UNIQUE,
+  ns_account_name text,
+  apify_token_enc text,
+  apify_spend_usd numeric(10,4) NOT NULL DEFAULT 0,
+  apify_cap_usd numeric(10,4) NOT NULL DEFAULT 1.00,
+  cold_sends_count integer NOT NULL DEFAULT 0,
+  send_cap integer NOT NULL DEFAULT 100,
+  unlimited boolean NOT NULL DEFAULT false,
+  unlimited_requested_at timestamptz,
+  outreach_whitelisted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  approved_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS lobster_oauth_clients (
+  client_id text PRIMARY KEY,
+  client_name text,
+  redirect_uris jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS lobster_oauth_codes (
+  code_hash text PRIMARY KEY,
+  client_id text NOT NULL,
+  user_id integer NOT NULL REFERENCES lobster_users(id),
+  redirect_uri text NOT NULL,
+  code_challenge text,
+  expires_at timestamptz NOT NULL,
+  used boolean NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS lobster_tokens (
+  token_hash text PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES lobster_users(id),
+  client_id text,
+  kind text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS lobster_apify_runs (
+  run_id text PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES lobster_users(id),
+  kind text,
+  own_token boolean NOT NULL DEFAULT false,
+  status text,
+  usd numeric(10,4),
+  counted boolean NOT NULL DEFAULT false,
+  items integer,
+  input jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS lobster_sends (
+  id serial PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES lobster_users(id),
+  ns_outreach_id integer,
+  email text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS lobster_events (
+  id serial PRIMARY KEY,
+  user_id integer,
+  kind text NOT NULL,
+  detail jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
