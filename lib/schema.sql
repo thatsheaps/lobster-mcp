@@ -68,3 +68,4 @@ CREATE TABLE IF NOT EXISTS lobster_events (
   detail jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS search_lock_until timestamptz;

@@ -12,5 +12,5 @@
     { "source": "/account", "destination": "/api/account" },
     { "source": "/admin", "destination": "/api/admin" }
   ],
-  "functions": { "api/mcp.js": { "maxDuration": 60 } }
+  "functions": { "api/mcp.js": { "maxDuration": 90 } }
 }
