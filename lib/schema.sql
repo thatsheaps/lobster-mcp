@@ -108,3 +108,4 @@ CREATE TABLE IF NOT EXISTS lobster_fishers (
   found_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, linkedin)
 );
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS icp text;
