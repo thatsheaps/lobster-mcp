@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       await sql`UPDATE lobster_users SET ns_account_id = ${acct.id}, ns_account_name = ${acct.name || null} WHERE id = ${u.id}`;
     }
     await logEvent(u.id, 'ns_account_linked', { account: acct?.id || null });
-    return page(res, 'Nitrosend connected', `<h1>Nitrosend connected</h1><p>Your Nitrosend account${acct?.name ? ` (${esc(acct.name)})` : ''} is linked to Lobster MCP. Go back to Claude and ask: "Find Fishers for my product".</p>`);
+    return page(res, 'Nitrosend connected', `<h1>Nitrosend connected</h1><p>Your Nitrosend account${acct?.name ? ` (${esc(acct.name)})` : ''} is linked to Lobster MCP. Go back to your AI and ask: "Find Fishers for my product".</p>`);
   }
   return res.status(404).end();
 }

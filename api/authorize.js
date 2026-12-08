@@ -10,7 +10,7 @@ export default async function handler(req, res) {
   req.body = p;
   const oauth = Object.fromEntries(KEYS.filter((k) => p[k] != null).map((k) => [k, String(p[k])]));
   const client = oauth.client_id ? (await sql`SELECT * FROM lobster_oauth_clients WHERE client_id = ${oauth.client_id}`)[0] : null;
-  if (!client) return page(res, 'Lobster MCP', '<h1>Unknown app</h1><p>This sign-in link is not from a registered app. Add Lobster MCP again from Claude.</p>', 400);
+  if (!client) return page(res, 'Lobster MCP', '<h1>Unknown app</h1><p>This sign-in link is not from a registered app. Add Lobster MCP again from your AI app.</p>', 400);
   if (!client.redirect_uris.includes(oauth.redirect_uri)) return page(res, 'Lobster MCP', '<h1>Bad redirect</h1><p>The redirect address does not match this app.</p>', 400);
   if (oauth.response_type !== 'code') return page(res, 'Lobster MCP', '<h1>Unsupported request</h1>', 400);
   if (oauth.code_challenge && oauth.code_challenge_method && oauth.code_challenge_method !== 'S256') return page(res, 'Lobster MCP', '<h1>PKCE S256 required</h1>', 400);

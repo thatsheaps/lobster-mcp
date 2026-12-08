@@ -26,7 +26,7 @@ ${u.apify_token_enc ? `<form method="post"><input type="hidden" name="t" value="
 export default async function handler(req, res) {
   const p = req.method === 'POST' ? body(req) : req.query;
   const uid = verifyAccountLinkToken(p.t);
-  if (!uid) return page(res, 'Lobster MCP', '<h1>Link expired</h1><p>Ask Claude for a fresh link: "Lobster MCP, give me my settings link" (the my_usage tool).</p>', 401);
+  if (!uid) return page(res, 'Lobster MCP', '<h1>Link expired</h1><p>Ask your AI for a fresh link: "Lobster MCP, give me my settings link" (the my_usage tool).</p>', 401);
   let u = (await sql`SELECT * FROM lobster_users WHERE id = ${uid}`)[0];
   if (!u) return page(res, 'Lobster MCP', '<h1>Not found</h1>', 404);
   let msg = null;
