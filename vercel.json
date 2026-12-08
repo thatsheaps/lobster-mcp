@@ -57,6 +57,14 @@
     "api/mcp.js": {
       "maxDuration": 90,
       "includeFiles": "lib/footer-template.html"
+    },
+    "api/signup.js": {
+      "maxDuration": 60,
+      "includeFiles": "lib/footer-template.html"
+    },
+    "api/authorize.js": {
+      "maxDuration": 60,
+      "includeFiles": "lib/footer-template.html"
     }
   }
 }
