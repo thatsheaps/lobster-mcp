@@ -87,3 +87,24 @@ ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS footer_text text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS setup_preview jsonb;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS fisher_first_name text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS competitor_input text;
+CREATE TABLE IF NOT EXISTS lobster_hunts (
+  id serial PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES lobster_users(id),
+  competitors jsonb NOT NULL DEFAULT '[]',
+  titles jsonb,
+  steps jsonb NOT NULL,
+  step integer NOT NULL DEFAULT 0,
+  run_id text,
+  people jsonb NOT NULL DEFAULT '[]',
+  spent numeric(10,4) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'running',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS lobster_fishers (
+  user_id integer NOT NULL REFERENCES lobster_users(id),
+  linkedin text NOT NULL,
+  score integer NOT NULL,
+  person jsonb NOT NULL,
+  found_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, linkedin)
+);
