@@ -109,3 +109,4 @@ CREATE TABLE IF NOT EXISTS lobster_fishers (
   PRIMARY KEY (user_id, linkedin)
 );
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS icp text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS setup_done_at timestamptz; -- 8 Dec 2026: setup = LinkedIn + website + icp (answered or skipped)
