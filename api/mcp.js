@@ -2,6 +2,7 @@ import { userFromRequest } from '../lib/auth.js';
 import { TOOLS, callTool } from '../lib/tools.js';
 import { BASE } from '../lib/http.js';
 import { logEvent } from '../lib/db.js';
+import { withContact } from '../lib/contact.js';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const BASE_INSTRUCTIONS = "Lobster MCP runs Jeff Deutsch's Lobster Method in any AI (Claude, ChatGPT or any MCP client): find Fishers (people who used to sell for the user's competitors), pay them for advice, draft the 'Paid advisory offer' email and queue it through the user's own Nitrosend Outreach. Emails are sent only when the user asks.";
@@ -35,7 +36,7 @@ async function handle(u, msg) {
       } catch (e) {
         console.error('tool error', params?.name, e);
         await logEvent(u.id, 'tool_error', { tool: params?.name, message: e.message });
-        return reply(id, { content: [{ type: 'text', text: `Something went wrong: ${e.message}` }], isError: true });
+        return reply(id, withContact(u, { content: [{ type: 'text', text: `Something went wrong: ${e.message}` }], isError: true }, 'error'));
       }
     }
     case 'resources/list': return reply(id, { resources: [] });
