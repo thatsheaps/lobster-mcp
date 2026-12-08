@@ -8,6 +8,26 @@ export default async function handler(req, res) {
   const p = req.method === 'POST' ? body(req) : req.query;
   if (!process.env.ADMIN_TOKEN || !safeEqual(p.token, process.env.ADMIN_TOKEN)) return page(res, 'Lobster MCP admin', '<h1>Not allowed</h1>', 403);
   const tok = esc(p.token);
+  if (p.do === 'approve_all') {
+    // GET only shows a confirm button, so email link scanners cannot approve anyone. The POST does the work.
+    if (req.method !== 'POST') {
+      const pending = await sql`SELECT email, name, company FROM lobster_users WHERE status = 'pending' ORDER BY created_at`;
+      return page(res, 'Approve all pending', `<h1>Approve ${pending.length} pending ${pending.length === 1 ? 'person' : 'people'}?</h1>
+${pending.length ? `<div class="card">${pending.map((u) => `<div>${esc(u.name || '')} &lt;${esc(u.email)}&gt;${u.company ? ` · ${esc(u.company)}` : ''}</div>`).join('')}</div>
+<form method="post" action="/admin"><input type="hidden" name="token" value="${tok}"><input type="hidden" name="do" value="approve_all"><button>Approve all ${pending.length}</button></form>` : '<p>Nobody is waiting.</p>'}
+<p><a href="/admin?token=${encodeURIComponent(p.token)}">Open the admin page</a></p>`);
+    }
+    const done = await sql`UPDATE lobster_users SET status = 'approved', approved_at = COALESCE(approved_at, now()) WHERE status = 'pending' RETURNING id, email, name`;
+    await logEvent(null, 'admin_approve_all', { ids: done.map((u) => u.id) });
+    const emails = done.map((u) => u.email).join(', ');
+    return page(res, 'Approved', `<h1>Approved ${done.length} ${done.length === 1 ? 'person' : 'people'}</h1>
+${done.length ? `<div class="card">${done.map((u) => `<div>${esc(u.name || '')} &lt;${esc(u.email)}&gt;</div>`).join('')}</div>
+<p>Paste these emails into the Outreach whitelister to switch on Nitrosend Outreach for them:</p>
+<div class="card"><code id="em">${esc(emails)}</code></div>
+<button class="secondary" onclick="navigator.clipboard.writeText(document.getElementById('em').textContent).then(()=>this.textContent='Copied',()=>this.textContent='Select and copy')">Copy emails</button>
+<a class="btn secondary" href="https://claude.ai/artifact/HJEGWViKzfGW7DHTpzc4vr" target="_blank" rel="noopener">Open whitelister</a>` : '<p>Nobody was waiting.</p>'}
+<p><a href="/admin?token=${encodeURIComponent(p.token)}">Open the admin page</a> to mark them "Outreach on" once the whitelister has run.</p>`);
+  }
   if (req.method === 'POST') {
     const id = Number(p.id);
     if (p.do === 'approve') await sql`UPDATE lobster_users SET status = 'approved', approved_at = now() WHERE id = ${id}`;
