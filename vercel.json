@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/logo/:id",
+      "destination": "/api/logo?id=:id"
+    },
+    {
       "source": "/admin/api",
       "destination": "/api/admin-api"
     },
@@ -51,7 +55,8 @@
   ],
   "functions": {
     "api/mcp.js": {
-      "maxDuration": 90
+      "maxDuration": 90,
+      "includeFiles": "lib/footer-template.html"
     }
   }
 }

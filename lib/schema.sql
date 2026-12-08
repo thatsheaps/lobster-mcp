@@ -69,3 +69,8 @@ CREATE TABLE IF NOT EXISTS lobster_events (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS search_lock_until timestamptz;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS linkedin_url text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS website text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS brand_color text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS logo_b64 text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS footer_html text;
