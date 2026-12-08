@@ -9,10 +9,6 @@
       "destination": "/api/ns?step=callback"
     },
     {
-      "source": "/logo/:id",
-      "destination": "/api/logo?id=:id"
-    },
-    {
       "source": "/admin/api",
       "destination": "/api/admin-api"
     },
@@ -63,16 +59,13 @@
   ],
   "functions": {
     "api/mcp.js": {
-      "maxDuration": 90,
-      "includeFiles": "lib/footer-template.html"
+      "maxDuration": 90
     },
     "api/signup.js": {
-      "maxDuration": 60,
-      "includeFiles": "lib/footer-template.html"
+      "maxDuration": 60
     },
     "api/authorize.js": {
-      "maxDuration": 60,
-      "includeFiles": "lib/footer-template.html"
+      "maxDuration": 60
     }
   }
 }

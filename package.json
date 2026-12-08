@@ -6,7 +6,6 @@
     "node": "22.x"
   },
   "dependencies": {
-    "@neondatabase/serverless": "1.2.2",
-    "sharp": "^0.35.6"
+    "@neondatabase/serverless": "1.2.2"
   }
 }
