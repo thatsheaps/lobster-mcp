@@ -74,3 +74,7 @@ ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS website text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS brand_color text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS logo_b64 text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS footer_html text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS proof_url text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS test_fisher_email text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_from_email text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_brand_sid text;
