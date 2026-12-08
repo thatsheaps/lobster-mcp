@@ -84,3 +84,6 @@ ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_oauth_expires_at timestamp
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS activation_sent_at timestamptz;
 CREATE TABLE IF NOT EXISTS lobster_ns_oauth (state text PRIMARY KEY, user_id integer NOT NULL, verifier text NOT NULL, expires_at timestamptz NOT NULL);
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS footer_text text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS setup_preview jsonb;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS fisher_first_name text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS competitor_input text;

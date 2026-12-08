@@ -1,7 +1,7 @@
 import { sql } from '../lib/db.js';
 import { body, page } from '../lib/http.js';
 import { sha256, randomToken } from '../lib/crypto.js';
-import { onboard } from '../lib/onboard.js';
+import { emailSignIn } from '../lib/onboard.js';
 
 const KEYS = ['client_id', 'redirect_uri', 'response_type', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource'];
 
@@ -15,7 +15,7 @@ export default async function handler(req, res) {
   if (oauth.response_type !== 'code') return page(res, 'Lobster MCP', '<h1>Unsupported request</h1>', 400);
   if (oauth.code_challenge && oauth.code_challenge_method && oauth.code_challenge_method !== 'S256') return page(res, 'Lobster MCP', '<h1>PKCE S256 required</h1>', 400);
 
-  return onboard(req, res, {
+  return emailSignIn(req, res, {
     action: '/authorize',
     hidden: oauth,
     finish: async (user) => {

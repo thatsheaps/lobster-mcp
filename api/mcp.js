@@ -4,7 +4,9 @@ import { BASE } from '../lib/http.js';
 import { logEvent } from '../lib/db.js';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const INSTRUCTIONS = "Lobster MCP runs Jeff Deutsch's Lobster Method: find Fishers (ex-salespeople who sold to your buyer) and Lobsters (your buyers), score them, draft the 'Paid consulting offer' email and queue it through your own Nitrosend Outreach. Start with lobster_method, then find_fishers. Never send without the user's go-ahead.";
+const BASE_INSTRUCTIONS = "Lobster MCP runs Jeff Deutsch's Lobster Method in any AI (Claude, ChatGPT or any MCP client): find Fishers (people who used to sell for the user's competitors), pay them for advice, draft the 'Paid advisory offer' email and queue it through the user's own Nitrosend Outreach. Never send anything without the user's go-ahead.";
+const SETUP_FIRST = " SETUP FIRST: this user has not finished setup. Before anything else, greet them and start setup in the chat: ask for (1) their LinkedIn profile URL, (2) their product website, (3) the email of the person next to them (their Test Fisher) and (4) optionally that person's first name. Then call setup_lobster. If it returns ok false, ask only the questions it gives. Show the preview email and ask 'Send it to <neighbour>?'; call setup_lobster with confirm true only after a yes. Afterwards show the Nitrosend connect link it returns. Use whoami to see what is missing if you lose track.";
+const instructionsFor = (u) => BASE_INSTRUCTIONS + (u.first_send_at ? (u.ns_oauth_access_enc || u.ns_key_enc ? ' Start with lobster_method, then find_competitors and find_fishers.' : ' Nitrosend is not connected yet: call connect_nitrosend and show the link. Then lobster_method, find_competitors and find_fishers.') : SETUP_FIRST);
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -22,7 +24,7 @@ async function handle(u, msg) {
   switch (method) {
     case 'initialize': {
       const v = VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[1];
-      return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: INSTRUCTIONS });
+      return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: instructionsFor(u) });
     }
     case 'ping': return reply(id, {});
     case 'tools/list': return reply(id, { tools: TOOLS });
