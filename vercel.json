@@ -5,6 +5,10 @@
       "destination": "/api/ns?step=start"
     },
     {
+      "source": "/ns/go",
+      "destination": "/api/ns?step=go"
+    },
+    {
       "source": "/ns/callback",
       "destination": "/api/ns?step=callback"
     },
