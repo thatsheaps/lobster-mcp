@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/ns/start",
+      "destination": "/api/ns?step=start"
+    },
+    {
+      "source": "/ns/callback",
+      "destination": "/api/ns?step=callback"
+    },
+    {
       "source": "/logo/:id",
       "destination": "/api/logo?id=:id"
     },

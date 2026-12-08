@@ -78,3 +78,8 @@ ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS proof_url text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS test_fisher_email text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_from_email text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_brand_sid text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_oauth_access_enc text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_oauth_refresh_enc text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_oauth_expires_at timestamptz;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS activation_sent_at timestamptz;
+CREATE TABLE IF NOT EXISTS lobster_ns_oauth (state text PRIMARY KEY, user_id integer NOT NULL, verifier text NOT NULL, expires_at timestamptz NOT NULL);
