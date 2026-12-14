@@ -8,9 +8,11 @@ const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const BASE_INSTRUCTIONS = "Lobster MCP runs Jeff Deutsch's Lobster Method in any AI (Claude, ChatGPT or any MCP client): it gets the user sales calls with their exact buyer, by one of two routes. Fishers: people who used to sell for the user's competitors, paid to introduce buyers. Lobsters: the buyers themselves, offered a gift card for a 30-minute discovery call. Nothing is sent and nothing is paid without the user asking.";
 const SETUP_FIRST = " Setup: this user has not finished setup yet. Setup is a short chat: a one-line greeting, then one question per message: LinkedIn profile URL, product website, then (optional) who buys from them. Each answer goes to setup_lobster with only that field, and its ask_next is the next question. Setup sends nothing. After setup the flow runs on its own: find_competitors (show the top 3-5, ask whether they are the right competitors), find_fishers (continue with check_search while it is still searching), show fishers_list with scoring_key and the goal line, offer a draft to the #1 Fisher (draft_lobster_email, a preview), then the Nitrosend connect link for sending. Each result's next_step says what comes next. whoami shows where setup stands.";
 const AFTER_SETUP = " Flow: find_competitors (show the top 3-5, ask whether they are the right competitors), find_fishers (continue with check_search while it is still searching), show fishers_list with scoring_key and the goal line, offer a draft to the #1 Fisher (draft_lobster_email, a preview), then connect_nitrosend for sending. Each result's next_step says what comes next.";
-const INTAKE = " Start: at the start of every conversation, before anything else (even if the user only says hi or asks what this is), call lobster_start and show its message exactly as written. Then ask one question per message, short, like a chat, and pass each answer to lobster_answer; its ask_next is the next question and next_step says what to show. Show buyer_card and company_cards exactly as given (they are Markdown cards). Never answer the setup questions yourself from memory or other connectors: always ask the user.";
+const INTAKE = " Start: on the user's first message (even just hi), call lobster_start. Each result has say: show say exactly as written and nothing else, no intro, no summary, no other tools. Pass each user reply to lobster_answer. Never answer the questions yourself from memory or other connectors.";
 const instructionsFor = (u) => BASE_INSTRUCTIONS + (u.intake?.companies_confirmed || u.setup_done_at || u.first_send_at ? AFTER_SETUP : INTAKE);
 export const HIDDEN = new Set(['setup_lobster']);
+// Stage 1 (Jeff, 15 Dec): a new user sees only the intake tools, so their AI can't wander into usage/send checks.
+const INTAKE_TOOLS = new Set(['lobster_start', 'lobster_answer']);
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -31,7 +33,7 @@ async function handle(u, msg) {
       return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: instructionsFor(u) });
     }
     case 'ping': return reply(id, {});
-    case 'tools/list': return reply(id, { tools: TOOLS.filter((t) => !HIDDEN.has(t.name)) });
+    case 'tools/list': { const intake = !(u.intake?.companies_confirmed || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))) }); }
     case 'tools/call': {
       try {
         const out = await callTool(u, params?.name, params?.arguments || {});
