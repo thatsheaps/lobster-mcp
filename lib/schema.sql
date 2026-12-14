@@ -110,3 +110,4 @@ CREATE TABLE IF NOT EXISTS lobster_fishers (
 );
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS icp text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS setup_done_at timestamptz; -- 8 Dec 2026: setup = LinkedIn + website + icp (answered or skipped)
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS intake jsonb;
