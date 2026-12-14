@@ -3,6 +3,8 @@ import { TOOLS, callTool } from '../lib/tools.js';
 import { BASE } from '../lib/http.js';
 import { logEvent } from '../lib/db.js';
 import { withContact } from '../lib/contact.js';
+import { sql } from '../lib/db.js';
+import { UI_URI, UI_MIME, UI_HTML } from '../lib/ui.js';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const BASE_INSTRUCTIONS = "Lobster MCP runs Jeff Deutsch's Lobster Method in any AI (Claude, ChatGPT or any MCP client): it gets the user sales calls with their exact buyer, by one of two routes. Fishers: people who used to sell for the user's competitors, paid to introduce buyers. Lobsters: the buyers themselves, offered a gift card for a 30-minute discovery call. Nothing is sent and nothing is paid without the user asking.";
@@ -30,10 +32,13 @@ async function handle(u, msg) {
   switch (method) {
     case 'initialize': {
       const v = VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[1];
-      return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: instructionsFor(u) });
+      // MCP Apps: remember whether this user's client renders UI cards (buttons). Stateless server, so per user.
+      const uiOk = !!(params?.capabilities?.extensions?.['io.modelcontextprotocol/ui'] || params?.capabilities?.experimental?.['io.modelcontextprotocol/ui']);
+      if (uiOk !== !!u.ui_ok) { await sql`UPDATE lobster_users SET ui_ok = ${uiOk} WHERE id = ${u.id}`; u.ui_ok = uiOk; }
+      return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: instructionsFor(u) });
     }
     case 'ping': return reply(id, {});
-    case 'tools/list': { const intake = !(u.intake?.companies_confirmed || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))) }); }
+    case 'tools/list': { const intake = !(u.intake?.companies_confirmed || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))).map((t) => (INTAKE_TOOLS.has(t.name) ? { ...t, _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } } : t)) }); }
     case 'tools/call': {
       try {
         const out = await callTool(u, params?.name, params?.arguments || {});
@@ -44,7 +49,11 @@ async function handle(u, msg) {
         return reply(id, withContact(u, { content: [{ type: 'text', text: `Something went wrong: ${e.message}` }], isError: true }, 'error'));
       }
     }
-    case 'resources/list': return reply(id, { resources: [] });
+    case 'resources/list': return reply(id, { resources: [{ uri: UI_URI, name: 'Lobster step card', mimeType: UI_MIME }] });
+    case 'resources/read': return params?.uri === UI_URI
+      ? reply(id, { contents: [{ uri: UI_URI, mimeType: UI_MIME, text: UI_HTML, _meta: { ui: { prefersBorder: false } } }] })
+      : err(id, -32602, 'Unknown resource');
+    case 'resources/templates/list': return reply(id, { resourceTemplates: [] });
     case 'prompts/list': return reply(id, { prompts: [{ name: 'start', title: 'Start Lobster MCP', description: 'Get sales calls with your exact buyer: pick a route and set up your buyer.' }] });
     case 'prompts/get': return params?.name === 'start'
       ? reply(id, { description: 'Start Lobster MCP', messages: [{ role: 'user', content: { type: 'text', text: 'Start Lobster MCP.' } }] })
