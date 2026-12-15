@@ -1,5 +1,5 @@
 import { sql } from '../lib/db.js';
-import { body, page } from '../lib/http.js';
+import { body, page, esc } from '../lib/http.js';
 import { sha256, randomToken } from '../lib/crypto.js';
 import { logEvent } from '../lib/db.js';
 import { PENDING } from '../lib/emailverify.js';
@@ -16,6 +16,17 @@ export default async function handler(req, res) {
   if (oauth.response_type !== 'code') return page(res, 'Lobster MCP', '<h1>Unsupported request</h1>', 400);
   if (oauth.code_challenge && oauth.code_challenge_method && oauth.code_challenge_method !== 'S256') return page(res, 'Lobster MCP', '<h1>PKCE S256 required</h1>', 400);
 
+  // One screen before going back (Jeff, 15 Dec 14:51: after connecting, claude.ai left him on its plugins page with no
+  // next step). Works for any AI app: the main line names no app. The account is created only on Continue.
+  if (String(p.go || '') !== '1') {
+    const hidden = Object.entries(oauth).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
+    const claude = /(^|\.)claude\.ai$/i.test((() => { try { return new URL(oauth.redirect_uri).hostname; } catch { return ''; } })());
+    return page(res, 'Lobster is connected', `<h1>Lobster is connected</h1>
+<div class="card"><p style="color:var(--fg);font-size:18px;margin:0">Next: open a new chat and type <b>Start Lobster</b></p></div>
+<form method="post" action="/authorize">${hidden}<input type="hidden" name="go" value="1"><button type="submit">Continue</button></form>
+${claude ? '<p><a href="https://claude.ai/new?q=Start%20Lobster" target="_blank" rel="noopener">Or open a new Claude chat with it typed for you</a></p>' : ''}
+<p><small>Lobster finds the people who buy what you sell and invites them to a paid 30-minute call. Nothing is sent or paid until you say so.</small></p>`);
+  }
   // No sign-in form (Jeff, 15 Dec): every new connection gets an account at once; the chat asks for and confirms the email.
   const user = (await sql`INSERT INTO lobster_users (email, status, approved_at) VALUES (${PENDING}, 'approved', now()) RETURNING *`)[0];
   await logEvent(user.id, 'signup_started', { via: 'oauth_no_form' });
