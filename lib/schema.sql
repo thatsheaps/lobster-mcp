@@ -75,6 +75,8 @@ ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS brand_color text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS logo_b64 text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS footer_html text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS proof_url text;
+-- The job the product does, used in every invite: "how you run <email_topic> today" (Jeff, 15 Dec 14:41).
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS email_topic text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS test_fisher_email text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_from_email text;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ns_brand_sid text;
