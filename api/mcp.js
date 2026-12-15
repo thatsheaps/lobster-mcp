@@ -52,8 +52,9 @@ async function handle(u, msg) {
       }
     }
     case 'resources/list': return reply(id, { resources: [{ uri: UI_URI, name: 'Lobster step card', mimeType: UI_MIME }] });
-    case 'resources/read': return params?.uri === UI_URI
-      ? reply(id, { contents: [{ uri: UI_URI, mimeType: UI_MIME, text: UI_HTML, _meta: { ui: { prefersBorder: false } } }] })
+    // Any older card URI gets the current card, so clients holding a cached tool list still see the latest UI.
+    case 'resources/read': return /^ui:\/\/lobster\/step-[a-f0-9]+\.html$/.test(params?.uri || '')
+      ? reply(id, { contents: [{ uri: params.uri, mimeType: UI_MIME, text: UI_HTML, _meta: { ui: { prefersBorder: false } } }] })
       : err(id, -32602, 'Unknown resource');
     case 'resources/templates/list': return reply(id, { resourceTemplates: [] });
     case 'prompts/list': return reply(id, { prompts: [{ name: 'start', title: 'Start Lobster MCP', description: 'Get sales calls with your exact buyer: pick a route and set up your buyer.' }] });
