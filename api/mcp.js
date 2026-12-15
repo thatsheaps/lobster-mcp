@@ -14,7 +14,7 @@ const INTAKE = " Start: on the user's first message (even just hi), call lobster
 const instructionsFor = (u) => BASE_INSTRUCTIONS + ((u.intake?.companies_confirmed && u.intake?.route === 'fishers') || u.setup_done_at || u.first_send_at ? AFTER_SETUP : INTAKE);
 export const HIDDEN = new Set(['setup_lobster']);
 // Stage 1 (Jeff, 15 Dec): a new user sees only the intake tools, so their AI can't wander into usage/send checks.
-const INTAKE_TOOLS = new Set(['lobster_start', 'lobster_answer']);
+const INTAKE_TOOLS = new Set(['lobster_start', 'lobster_answer', 'lobster_email_status']);
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -40,7 +40,7 @@ async function handle(u, msg) {
       return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: instructionsFor(u) });
     }
     case 'ping': return reply(id, {});
-    case 'tools/list': { const intake = !((u.intake?.companies_confirmed && u.intake?.route === 'fishers') || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))).map((t) => (INTAKE_TOOLS.has(t.name) ? { ...t, _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } } : t)) }); }
+    case 'tools/list': { const intake = !((u.intake?.companies_confirmed && u.intake?.route === 'fishers') || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))).map((t) => (t.name === 'lobster_email_status' ? { ...t, _meta: { ui: { resourceUri: UI_URI, visibility: ['app'] } } } : INTAKE_TOOLS.has(t.name) ? { ...t, _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } } : t)) }); }
     case 'tools/call': {
       try {
         const out = await callTool(u, params?.name, params?.arguments || {});
