@@ -113,3 +113,8 @@ ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS setup_done_at timestamptz; --
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS intake jsonb;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS intake_searches jsonb;
 ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS ui_ok boolean;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS email_pending text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS email_code_hash text;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS email_code_expires timestamptz;
+ALTER TABLE lobster_users ADD COLUMN IF NOT EXISTS merged_into integer;
