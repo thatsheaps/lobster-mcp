@@ -11,7 +11,7 @@ const BASE_INSTRUCTIONS = "Lobster MCP runs Jeff Deutsch's Lobster Method in any
 const SETUP_FIRST = " Setup: this user has not finished setup yet. Setup is a short chat: a one-line greeting, then one question per message: LinkedIn profile URL, product website, then (optional) who buys from them. Each answer goes to setup_lobster with only that field, and its ask_next is the next question. Setup sends nothing. After setup the flow runs on its own: find_competitors (show the top 3-5, ask whether they are the right competitors), find_fishers (continue with check_search while it is still searching), show fishers_list with scoring_key and the goal line, offer a draft to the #1 Fisher (draft_lobster_email, a preview), then the Nitrosend connect link for sending. Each result's next_step says what comes next. whoami shows where setup stands.";
 const AFTER_SETUP = " Flow: find_competitors (show the top 3-5, ask whether they are the right competitors), find_fishers (continue with check_search while it is still searching), show fishers_list with scoring_key and the goal line, offer a draft to the #1 Fisher (draft_lobster_email, a preview), then connect_nitrosend for sending. Each result's next_step says what comes next.";
 const INTAKE = " Start: on the user's first message (even just hi), call lobster_start. Each result has say: show say exactly as written and nothing else, no intro, no summary, no other tools. Pass each user reply to lobster_answer. Never answer the questions yourself from memory or other connectors.";
-const instructionsFor = (u) => BASE_INSTRUCTIONS + (u.intake?.companies_confirmed || u.setup_done_at || u.first_send_at ? AFTER_SETUP : INTAKE);
+const instructionsFor = (u) => BASE_INSTRUCTIONS + ((u.intake?.companies_confirmed && u.intake?.route === 'fishers') || u.setup_done_at || u.first_send_at ? AFTER_SETUP : INTAKE);
 export const HIDDEN = new Set(['setup_lobster']);
 // Stage 1 (Jeff, 15 Dec): a new user sees only the intake tools, so their AI can't wander into usage/send checks.
 const INTAKE_TOOLS = new Set(['lobster_start', 'lobster_answer']);
@@ -38,7 +38,7 @@ async function handle(u, msg) {
       return reply(id, { protocolVersion: v, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } }, serverInfo: { name: 'lobster-mcp', title: 'Lobster MCP', version: '0.1.0' }, instructions: instructionsFor(u) });
     }
     case 'ping': return reply(id, {});
-    case 'tools/list': { const intake = !(u.intake?.companies_confirmed || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))).map((t) => (INTAKE_TOOLS.has(t.name) ? { ...t, _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } } : t)) }); }
+    case 'tools/list': { const intake = !((u.intake?.companies_confirmed && u.intake?.route === 'fishers') || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))).map((t) => (INTAKE_TOOLS.has(t.name) ? { ...t, _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } } : t)) }); }
     case 'tools/call': {
       try {
         const out = await callTool(u, params?.name, params?.arguments || {});
