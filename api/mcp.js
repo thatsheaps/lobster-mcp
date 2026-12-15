@@ -48,7 +48,9 @@ async function handle(u, msg) {
         // Timing audit: every tool call is logged with its duration so slow steps (over 10 s) can be found
         // and redesigned. Argument names only, never values (they can hold emails and codes).
         const ms = Date.now() - t0;
-        await logEvent(u.id, 'tool_timing', { tool: params?.name, ms, slow: ms > 10000, args: Object.keys(params?.arguments || {}), step_after: out?.structuredContent?.step || null });
+        // The card's status polls (every few seconds) are skipped unless slow, so they do not bury the real calls.
+        // progress_token: does the client ask for MCP progress notifications at all? (Untested in claude.ai, 15 Dec.)
+        if (!(params?.name === 'lobster_email_status' && ms < 3000)) await logEvent(u.id, 'tool_timing', { tool: params?.name, ms, slow: ms > 10000, args: Object.keys(params?.arguments || {}), step_after: out?.structuredContent?.step || null, progress_token: !!params?._meta?.progressToken });
         return reply(id, out);
       } catch (e) {
         console.error('tool error', params?.name, e);
