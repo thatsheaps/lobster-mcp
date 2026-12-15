@@ -43,7 +43,12 @@ async function handle(u, msg) {
     case 'tools/list': { const intake = !((u.intake?.companies_confirmed && u.intake?.route === 'fishers') || u.setup_done_at || u.first_send_at); return reply(id, { tools: TOOLS.filter((t) => (intake ? INTAKE_TOOLS.has(t.name) : !HIDDEN.has(t.name))).map((t) => (t.name === 'lobster_email_status' ? { ...t, _meta: { ui: { resourceUri: UI_URI, visibility: ['app'] } } } : INTAKE_TOOLS.has(t.name) ? { ...t, _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } } : t)) }); }
     case 'tools/call': {
       try {
+        const t0 = Date.now();
         const out = await callTool(u, params?.name, params?.arguments || {});
+        // Timing audit: every tool call is logged with its duration so slow steps (over 10 s) can be found
+        // and redesigned. Argument names only, never values (they can hold emails and codes).
+        const ms = Date.now() - t0;
+        logEvent(u.id, 'tool_timing', { tool: params?.name, ms, slow: ms > 10000, args: Object.keys(params?.arguments || {}), step_after: out?.structuredContent?.step || null });
         return reply(id, out);
       } catch (e) {
         console.error('tool error', params?.name, e);
