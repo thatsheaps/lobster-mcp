@@ -48,7 +48,7 @@ async function handle(u, msg) {
         // Timing audit: every tool call is logged with its duration so slow steps (over 10 s) can be found
         // and redesigned. Argument names only, never values (they can hold emails and codes).
         const ms = Date.now() - t0;
-        logEvent(u.id, 'tool_timing', { tool: params?.name, ms, slow: ms > 10000, args: Object.keys(params?.arguments || {}), step_after: out?.structuredContent?.step || null });
+        await logEvent(u.id, 'tool_timing', { tool: params?.name, ms, slow: ms > 10000, args: Object.keys(params?.arguments || {}), step_after: out?.structuredContent?.step || null });
         return reply(id, out);
       } catch (e) {
         console.error('tool error', params?.name, e);
