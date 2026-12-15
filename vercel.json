@@ -82,6 +82,15 @@
     },
     "api/authorize.js": {
       "maxDuration": 60
+    },
+    "api/track.js": {
+      "maxDuration": 600
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/track?k=tick",
+      "schedule": "*/10 * * * *"
+    }
+  ]
 }

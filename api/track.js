@@ -1,5 +1,6 @@
-// Invite tracking: /t/o/<token>.gif (open pixel) and /t/g/<token> (sender's "see it in Gmail" link).
+// Invite tracking: /t/o/<token>.gif (open pixel), /t/g/<token> (sender's "see it in Gmail" link), and the drip cron (?k=tick).
 import { recordOpen, senderView } from '../lib/metrics.js';
+import { tick } from '../lib/drip.js';
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
@@ -17,6 +18,12 @@ export default async function handler(req, res) {
     if (!url) return res.status(404).send('Not found');
     res.setHeader('Cache-Control', 'no-store');
     return res.redirect(302, url);
+  }
+  if (kind === 'tick') {
+    // Vercel cron (every 10 minutes) sends Authorization: Bearer <CRON_SECRET>.
+    if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).send('No');
+    const out = await tick();
+    return res.status(200).json({ ok: true, out });
   }
   return res.status(404).send('Not found');
 }
