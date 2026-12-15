@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/t/o/:t",
+      "destination": "/api/track?k=o&t=:t"
+    },
+    {
+      "source": "/t/g/:t",
+      "destination": "/api/track?k=g&t=:t"
+    },
+    {
       "source": "/ns/start",
       "destination": "/api/ns?step=start"
     },
