@@ -4,7 +4,7 @@
 //
 // Modes:
 //   node scripts/outreach-report.mjs            dry run: writes report.html / report.txt to OUT_DIR (default $TMPDIR/lobster-outreach-report), sends nothing
-//   node scripts/outreach-report.mjs --sample   sends ONE copy to jeff@thatsheaps.com only, subject starts "[SAMPLE for QA]", no Cc
+//   node scripts/outreach-report.mjs --sample   sends ONE copy to jeff@nitrosend.com only, subject starts "[SAMPLE for QA v3]", no Cc
 //   node scripts/outreach-report.mjs --daily    the recurring send (To Jeff, Cc George + Edward). DISABLED: refuses unless
 //                                               LOBSTER_REPORT_DAILY=1 is set. Nothing schedules it.
 // Sends go through the Nitrosend API (thatsheaps account, ~/.claude-secrets/nitrosend.json), From jeff@thatsheaps.com,
@@ -24,7 +24,7 @@ const USER_ID = 44;
 const MAILBOX_ID = 2;
 const SENDER = 'jeff@nitrosend.com';
 const TO = 'jeff@nitrosend.com'; // daily To (Cc George + Edward)
-const SAMPLE_TO = 'jeff@thatsheaps.com'; // sample only, same inbox as the OpenLot test
+const SAMPLE_TO = 'jeff@nitrosend.com'; // sample only: the inbox Jeff reads (coordinator, 17 Dec v3)
 const FROM = 'Jeff Deutsch <jeff@thatsheaps.com>';
 const CC = ['george@nitrosend.com', 'edward@nitrosend.com']; // from the Notion board share list (RESULT 15 Dec)
 const DAILY_ENABLED = process.env.LOBSTER_REPORT_DAILY === '1'; // off by default (Jeff, 17 Dec)
@@ -164,11 +164,11 @@ const proof = (pairs) => para('Proof: ' + pairs.map(([l, u]) => a(u, l)).join(' 
 
 // cells: string, or [text, style], or {html} for pre-built markup
 function table(head, rows) {
-  const th = head.map((h, i) => `<th align="${i ? 'right' : 'left'}" style="padding:8px 6px;font-size:13px;font-weight:600;color:${MUTED};border-bottom:1px solid ${RULE}">${esc(h)}</th>`).join('');
+  const th = head.map((h, i) => `<th align="${i ? 'right' : 'left'}" style="padding:8px;font-size:13px;font-weight:600;color:${INK};background:#f6f8fa;border:1px solid ${RULE}">${esc(h)}</th>`).join('');
   const tb = rows.map((r) => `<tr>${r.map((c, i) => {
     const [t, st] = Array.isArray(c) ? c : [c, ''];
     const inner = t && typeof t === 'object' ? t.html : esc(t);
-    return `<td align="${i ? 'right' : 'left'}" valign="top" style="padding:8px 6px;font-size:15px;line-height:21px;border-bottom:1px solid #eaeef2;${st}">${inner}</td>`;
+    return `<td align="${i ? 'right' : 'left'}" valign="top" style="padding:8px;font-size:15px;line-height:21px;border:1px solid ${RULE};${st}">${inner}</td>`;
   }).join('')}</tr>`).join('');
   return `<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr>${th}</tr>${tb}</table></td></tr>`;
 }
@@ -186,7 +186,7 @@ function subjectFor(s, mode) {
   const d = dayLabel(s.tz, s.read_at);
   const judge = s.status.open === 'early' ? 'too early to judge' : s.status.open === 'good' && s.status.reply === 'good' ? 'at gold standard' : 'below gold standard';
   const base = `Lobster outreach ${d}: ${s.booked} of ${s.goal} calls booked, ${s.sent} sent, ${judge}`;
-  return mode === 'sample' ? `[SAMPLE for QA] ${base}` : base;
+  return mode === 'sample' ? `[SAMPLE for QA v3] ${base}` : base;
 }
 
 function build(s, { sample, to, cc }) {
@@ -206,41 +206,30 @@ function build(s, { sample, to, cc }) {
   }
   H.push(`<tr><td style="font-size:13px;color:${MUTED};padding:0 0 8px">${esc(d)} · Nitrosend Lobster ICP outreach</td></tr>`);
   T.push(`${d} · Nitrosend Lobster ICP outreach`, '');
-  const v1 = `Lobster outreach: ${s.booked} of ${s.goal} calls booked.`;
-  const v2 = s.verdict.replace(/\s*\d+ of \d+ calls booked\.$/, '');
-  const v3 = `${s.sent} invites sent, ${s.opened} opened, ${s.replied} ${s.replied === 1 ? 'reply' : 'replies'}, ${s.bounced} bounced. ${s.gifts} of ${s.goal} gift cards sent. ${s.queued} people left in the queue${s.days_left ? `, about ${s.days_left} more working ${s.days_left === 1 ? 'day' : 'days'}` : ''}.`;
-  H.push(`<tr><td style="background:#f6f8fa;border:1px solid ${RULE};padding:14px 16px;font-size:16px;line-height:24px;color:${INK}">`
-    + `<p style="margin:0 0 8px"><b>${esc(v1)}</b></p><p style="margin:0 0 8px">${esc(v2)}<sup>${nJudge}</sup></p><p style="margin:0 0 8px">${esc(v3)}</p>`
-    + `<p style="margin:0;font-size:14px">Proof: ${a(BOARD, 'Notion board')}</p></td></tr>`);
+  const v1 = `${s.booked} of ${s.goal} calls booked. ${s.verdict.replace(/\s*\d+ of \d+ calls booked\.$/, '')}`;
+  H.push(`<tr><td style="font-size:16px;line-height:24px;font-weight:600;color:${INK};padding:0 0 4px">${esc(v1)}</td></tr>`);
   const kB = L('Notion board (every person and stage)', BOARD);
-  T.push(v1, `${v2} [${nJudge}]`, v3, `Proof: Notion board [S${kB}]`, '');
+  T.push(v1, '');
 
-  // ---- gold standard ----
-  H.push(h2('How the invites are doing against the gold standard')); T.push('HOW THE INVITES ARE DOING AGAINST THE GOLD STANDARD');
-  const it = `All ${s.sent} invites sent so far. ${s.judged.n} of them are a day old.`;
+  // ---- key stats: one table ----
+  H.push(h2('Key stats')); T.push('KEY STATS');
+  const it = `All ${s.sent} invites sent so far; ${s.judged.n} of them are a day old.`;
   H.push(intro(it, nJudge)); T.push(`  ${it} [${nJudge}]`);
-  const gRows = [
+  const goalCell = (x) => (x >= s.goal ? ['▲ goal met', GOOD] : `${s.goal - x} to go`);
+  const kRows = [
+    ['Invites sent', String(s.sent), '', ''],
     [{ html: `Opened (approx.)<sup>${nOpen}</sup>`, text: 'Opened (approx.)' }, n_of(s.opened, s.sent), '60% or more', goldCell(s.status.open, true)],
     ['Replied', n_of(s.replied, s.sent), '10% or more', goldCell(s.status.reply, true)],
     ['Said yes to a call', n_of(s.positive, s.sent), '', ''],
     ['Bounced', n_of(s.bounced, s.sent), 'under 1%', goldCell(s.status.bounce, false)],
+    ['Calls booked', String(s.booked), `${s.goal} calls`, goalCell(s.booked)],
+    ['Gift cards sent', String(s.gifts), `${s.goal} cards`, goalCell(s.gifts)],
+    ['Queue left', String(s.queued), '', s.days_left ? `about ${s.days_left} working ${s.days_left === 1 ? 'day' : 'days'}` : 'queue empty'],
   ];
-  H.push(table(['Invites', 'Now', 'Gold standard', 'Verdict'], gRows));
-  for (const r of gRows) T.push(`  ${cellText(r[0])}: ${r[1]}${r[2] ? `, gold ${r[2]}, ${cellText(r[3]).replace(/^[▲▼] /, '')}` : ''}`);
-  T.push('');
-
-  // ---- calls, gift cards, queue ----
-  H.push(h2('Calls, gift cards and the queue')); T.push('CALLS, GIFT CARDS AND THE QUEUE');
-  H.push(intro(`Goal: ${s.goal} calls, each paid with a gift card after the call (the A$1k budget).`));
-  T.push(`  Goal: ${s.goal} calls, each paid with a gift card after the call (the A$1k budget).`);
-  const cRows = [
-    ['Calls booked', String(s.booked), String(s.goal), s.booked >= s.goal ? ['▲ goal met', GOOD] : `${s.goal - s.booked} to go`],
-    ['Gift cards sent', String(s.gifts), String(s.goal), s.gifts >= s.goal ? ['▲ goal met', GOOD] : `${s.goal - s.gifts} to go`],
-    ['People left in the queue', String(s.queued), '', s.days_left ? `about ${s.days_left} working ${s.days_left === 1 ? 'day' : 'days'}` : 'queue empty'],
-  ];
-  H.push(table(['', 'Done', 'Goal', 'Left'], cRows));
-  for (const r of cRows) T.push(`  ${r[0]}: ${r[1]}${r[2] ? ` of ${r[2]}` : ''}, ${cellText(r[3]).replace(/^▲ /, '')}`);
-  H.push(para(esc(s.plan_line), 14)); T.push('  ' + s.plan_line, '');
+  H.push(table(['Metric', 'This play', 'Gold standard', 'Verdict'], kRows));
+  for (const r of kRows) T.push(`  ${cellText(r[0])}: ${r[1]}${r[2] ? `, gold ${r[2]}` : ''}${cellText(r[3]) ? `, ${cellText(r[3]).replace(/^[▲▼] /, '')}` : ''}`);
+  H.push(para(`${esc(s.plan_line)} Goal: ${s.goal} calls, each paid with a gift card after the call (the A$1k budget). Board: ${a(BOARD, 'Notion')}`, 14));
+  T.push(`  ${s.plan_line} Goal: ${s.goal} calls, each paid with a gift card after the call (the A$1k budget). Board: [S${kB}]`, '');
 
   // ---- by day (two 4-column tables) ----
   H.push(h2('By day')); T.push('BY DAY');
@@ -249,12 +238,13 @@ function build(s, { sample, to, cc }) {
     T.push(`  US Eastern days. Percentages are of that day's invites. [${nOpen}]`);
     const days = [...s.days, ...(s.days.length > 1 ? [s.total] : [])];
     const pc = (x, n) => (n ? `${x} (${fmtPct(pct(x, n))})` : String(x));
-    const bold = (r, i) => (i === s.days.length ? r.map((c) => [cellText(c), 'font-weight:600']) : r);
-    H.push(table(['Day', 'Sent', 'Opened', 'Replied'], days.map((x, i) => bold([x.label, String(x.sent), pc(x.opened, x.sent), pc(x.replied, x.sent)], i))));
-    H.push(table(['Day', 'Said yes', 'Bounced', 'Calls booked'], days.map((x, i) => bold([x.label, String(x.positive), pc(x.bounced, x.sent), String(x.booked)], i))));
+    const bold = (r, i) => (i === s.days.length ? r.map((c) => [c && typeof c === 'object' && !Array.isArray(c) ? c : cellText(c), 'font-weight:600']) : r);
+    const pcs = (x, n) => ({ html: `${x}${n ? `<br><span style="font-size:12px;color:${MUTED}">${Math.round(pct(x, n))}%</span>` : ''}`, text: String(x) });
+    H.push(table(['Day', 'Sent', 'Opened', 'Replied', 'Said yes', 'Bounced', 'Booked'],
+      days.map((x, i) => bold([x.label, String(x.sent), pcs(x.opened, x.sent), pcs(x.replied, x.sent), String(x.positive), pcs(x.bounced, x.sent), String(x.booked)], i))));
     T.push('  Day: sent / opened / replied / said yes / bounced / calls booked');
     for (const x of days) T.push(`  ${x.label}: ${x.sent} / ${x.opened} / ${x.replied} / ${x.positive} / ${x.bounced} / ${x.booked}`);
-  } else { H.push(para('Nothing sent yet.')); T.push('  Nothing sent yet.'); }
+  } else { H.push(table(['Day', 'Sent', 'Opened', 'Replied'], [['Nothing sent yet', '', '', '']])); T.push('  Nothing sent yet.'); }
   T.push('');
 
   // ---- people ----
@@ -270,7 +260,7 @@ function build(s, { sample, to, cc }) {
     const st = (p) => (BOOKED.includes(p.stage) ? [p.stage, GOOD] : p.positive ? ['Said yes', GOOD] : 'Replied');
     H.push(table(['Person', 'Status', 'Links'], s.repliers.map((p) => [who(p), st(p), lk(p)])));
     for (const p of s.repliers) T.push(pText(p, cellText(st(p))));
-  } else { H.push(para('No replies yet.')); T.push('  No replies yet.'); }
+  } else { H.push(table(['Person', 'Status', 'Links'], [['No replies yet', '', '']])); T.push('  No replies yet.'); }
   T.push('');
 
   H.push(h2(`Who opened, no reply yet (${s.openers.length})`)); T.push(`WHO OPENED, NO REPLY YET (${s.openers.length})`);
@@ -279,7 +269,7 @@ function build(s, { sample, to, cc }) {
     const op = (p) => (p.opens > 1 ? `${p.opens} times` : 'once');
     H.push(table(['Person', 'Opened', 'Links'], s.openers.map((p) => [who(p), op(p), lk(p)])));
     for (const p of s.openers) T.push(pText(p, `opened ${op(p)}`));
-  } else { H.push(para('No opens yet.')); T.push('  No opens yet.'); }
+  } else { H.push(table(['Person', 'Opened', 'Links'], [['No opens yet', '', '']])); T.push('  No opens yet.'); }
   T.push('');
   H.push(rule());
 
