@@ -16,7 +16,7 @@ const S = `${os.homedir()}/.claude-secrets`;
 process.env.DATABASE_URL ||= JSON.parse(fs.readFileSync(`${S}/neon-nitrosend.json`, 'utf8')).DATABASE_URL;
 process.env.ENC_KEY ||= JSON.parse(fs.readFileSync(`${S}/lobster-mcp.json`, 'utf8')).ENC_KEY;
 const { sql, logEvent } = await import('../lib/db.js');
-const { gapi } = await import('../lib/gmail.js');
+const { gapi, gmailMessageUrl } = await import('../lib/gmail.js');
 
 const USER_ID = 44;
 const MAILBOX_ID = 2;
@@ -41,7 +41,7 @@ async function load() {
   if (!u || !m) throw new Error('user 44 or mailbox 2 missing');
   if (m.email.toLowerCase() !== SENDER) throw new Error(`mailbox ${MAILBOX_ID} is ${m.email}, expected ${SENDER}`);
   const plan = (await sql`SELECT * FROM lobster_send_plans WHERE user_id = ${USER_ID}`)[0] || { tz: 'America/New_York', daily_limit: 20, state: 'active', window_start: 8, window_end: 17 };
-  const rows = await sql`SELECT i.id AS invite_id, i.sent_at, i.gmail_thread_id, i.open_count AS invite_opens,
+  const rows = await sql`SELECT i.id AS invite_id, i.sent_at, i.gmail_thread_id, i.rfc_message_id, i.open_count AS invite_opens,
       p.id, p.name, p.title, p.company, p.linkedin, p.opened_at, p.open_count, p.replied_at, p.reply_snippet, p.positive, p.bounced_at,
       p.gift_card_sent_at, p.stage
     FROM lobster_invites i JOIN lobster_prospects p ON p.id = i.prospect_id
@@ -116,7 +116,7 @@ function compute({ plan, rows, queued, goal, m }) {
   s.days = [...byDay.keys()].sort().map((k) => agg(byDay.get(k).label, byDay.get(k).rs));
   s.total = agg('Total', rows);
 
-  const thread = (r) => (r.gmail_thread_id ? `https://mail.google.com/mail/u/${m.email}/#all/${r.gmail_thread_id}` : null);
+  const thread = (r) => (r.gmail_thread_id ? gmailMessageUrl(m.email, r.rfc_message_id, r.gmail_thread_id) : null);
   const li = (r) => (r.linkedin ? (/^https?:/.test(r.linkedin) ? r.linkedin : `https://${r.linkedin}`) : null);
   const person = (r) => ({ name: r.name || '(no name)', title: r.title || '', company: r.company || '', gmail: thread(r), linkedin: li(r),
     opens: Number(r.open_count || r.invite_opens || 0), snippet: r.reply_snippet || '', positive: !!r.positive, stage: r.stage, sent_at: r.sent_at, replied_at: r.replied_at });
@@ -325,7 +325,7 @@ console.log(JSON.stringify({ mode: MODE, subject, sent: s.sent, open_pct: s.open
 if (MODE === 'sample') {
   const r = await send(d.m, { to: TO, cc: [], subject, text, html });
   await logEvent(USER_ID, 'outreach_report', { mode: 'sample', to: TO, gmail_id: r.id, thread: r.threadId });
-  console.log(JSON.stringify({ sent: true, id: r.id, threadId: r.threadId, url: `https://mail.google.com/mail/u/${SENDER}/#all/${r.threadId}`, headers: r.headers }, null, 1));
+  console.log(JSON.stringify({ sent: true, id: r.id, threadId: r.threadId, url: gmailMessageUrl(SENDER, null, r.threadId), headers: r.headers }, null, 1));
 } else if (MODE === 'daily') {
   const today = localDate(s.tz, s.read_at).key;
   const dup = await sql`SELECT 1 FROM lobster_events WHERE user_id = ${USER_ID} AND kind = 'outreach_report' AND detail->>'mode' = 'daily' AND detail->>'date' = ${today} LIMIT 1`;
