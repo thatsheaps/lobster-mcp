@@ -4,9 +4,11 @@
 //
 // Modes:
 //   node scripts/outreach-report.mjs            dry run: writes report.html / report.txt to OUT_DIR (default $TMPDIR/lobster-outreach-report), sends nothing
-//   node scripts/outreach-report.mjs --sample   sends ONE copy to jeff@nitrosend.com only, subject starts "[SAMPLE for QA]", no Cc
+//   node scripts/outreach-report.mjs --sample   sends ONE copy to jeff@thatsheaps.com only, subject starts "[SAMPLE for QA]", no Cc
 //   node scripts/outreach-report.mjs --daily    the recurring send (To Jeff, Cc George + Edward). DISABLED: refuses unless
 //                                               LOBSTER_REPORT_DAILY=1 is set. Nothing schedules it.
+// Sends go through the Nitrosend API (thatsheaps account, ~/.claude-secrets/nitrosend.json), From jeff@thatsheaps.com,
+// the same path as the OpenLot daily email's 17 Dec test sends. Layout follows that email (Jeff, 17 Dec: "make it more like that").
 // Secrets: DATABASE_URL from ~/.claude-secrets/neon-nitrosend.json, ENC_KEY from ~/.claude-secrets/lobster-mcp.json.
 import fs from 'fs';
 import os from 'os';
@@ -16,19 +18,20 @@ const S = `${os.homedir()}/.claude-secrets`;
 process.env.DATABASE_URL ||= JSON.parse(fs.readFileSync(`${S}/neon-nitrosend.json`, 'utf8')).DATABASE_URL;
 process.env.ENC_KEY ||= JSON.parse(fs.readFileSync(`${S}/lobster-mcp.json`, 'utf8')).ENC_KEY;
 const { sql, logEvent } = await import('../lib/db.js');
-const { gapi, gmailMessageUrl } = await import('../lib/gmail.js');
+const { gmailMessageUrl } = await import('../lib/gmail.js');
 
 const USER_ID = 44;
 const MAILBOX_ID = 2;
 const SENDER = 'jeff@nitrosend.com';
-const TO = 'jeff@nitrosend.com';
+const TO = 'jeff@nitrosend.com'; // daily To (Cc George + Edward)
+const SAMPLE_TO = 'jeff@thatsheaps.com'; // sample only, same inbox as the OpenLot test
+const FROM = 'Jeff Deutsch <jeff@thatsheaps.com>';
 const CC = ['george@nitrosend.com', 'edward@nitrosend.com']; // from the Notion board share list (RESULT 15 Dec)
 const DAILY_ENABLED = process.env.LOBSTER_REPORT_DAILY === '1'; // off by default (Jeff, 17 Dec)
 const GOLD = { open: 60, reply: 10, bounce: 1 };
 const MATURE_H = 24; // judge rates only on invites at least a day old, as the drip throttle does
 const MIN_JUDGE = 10; // and only once at least this many have matured
 const BOARD = 'https://app.notion.com/p/437c52cac9b081d6b799cc3b08af20c4';
-const ACCENT = '#ff4d00';
 const BOOKED = ['Booked', 'Call done', 'Gift card sent'];
 
 const args = new Set(process.argv.slice(2));
@@ -58,7 +61,8 @@ const gift = (r) => !!r.gift_card_sent_at || r.stage === 'Gift card sent';
 
 function localDate(tz, d) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
-  return { key: `${p.year}-${p.month}-${p.day}`, label: `${p.weekday} ${new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric' }).format(d)}` };
+  const g = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { key: `${p.year}-${p.month}-${p.day}`, label: `${p.weekday} ${g.day} ${g.month}` };
 }
 const stamp = (tz, d) => new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(d);
 
@@ -135,169 +139,197 @@ function compute({ plan, rows, queued, goal, m }) {
 }
 
 // ---------- render ----------
+// Layout matches the OpenLot daily email Jeff liked (17 Dec 2026, ~/clients/openlot/tools/daily-report/render.py):
+// white page, 600px, inline CSS only, verdict box first, plain h2 sections with a muted intro line, tables of at most
+// 4 columns, colour only on verdict cells and always with an arrow + word, numbered notes and a numbered links list.
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const INK = '#1a1a1a', MUTED = '#6b6b6b', LINE = '#ececec', BG = '#f6f5f3';
-const PILL = { good: ['#e7f6ec', '#1f7a3d', 'On target'], below: ['#fff1e8', '#b23c00', 'Below gold'], early: ['#f0f0f0', '#6b6b6b', 'Too early'], none: ['#f0f0f0', '#6b6b6b', ''] };
+const FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const INK = '#1f2328', MUTED = '#57606a', RULE = '#d0d7de', LINK = '#0969da';
+const GOOD = 'background:#dafbe1;color:#1a7f37', BAD = 'background:#ffebe9;color:#cf222e';
 
-function pill(kind, text) {
-  const [bg, fg, def] = PILL[kind] || PILL.none;
-  const t = text || def;
-  if (!t) return '';
-  return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:${bg};color:${fg};font-size:11px;font-weight:600;line-height:16px;">${esc(t)}</span>`;
+const dayLabel = (tz, d) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} ${p.month}`;
+};
+const clock = (tz, d) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/\s?([ap])m$/i, '$1m');
+
+class Notes { constructor() { this.items = []; } ref(t) { if (!this.items.includes(t)) this.items.push(t); return this.items.indexOf(t) + 1; } }
+
+const h2 = (t) => `<tr><td style="padding:28px 0 4px;font-size:18px;line-height:24px;font-weight:600;color:${INK}">${esc(t)}</td></tr>`;
+const intro = (t, sup) => `<tr><td style="font-size:14px;line-height:20px;color:${MUTED};padding:0 0 8px">${esc(t)}${sup ? `<sup>${sup}</sup>` : ''}</td></tr>`;
+const para = (t, size = 15) => `<tr><td style="font-size:${size}px;line-height:22px;padding:4px 0">${t}</td></tr>`;
+const rule = () => `<tr><td style="padding:24px 0 0;border-bottom:1px solid ${RULE}"></td></tr>`;
+const a = (href, text) => `<a href="${esc(href)}" style="color:${LINK}">${esc(text)}</a>`;
+const proof = (pairs) => para('Proof: ' + pairs.map(([l, u]) => a(u, l)).join(' · '), 14);
+
+// cells: string, or [text, style], or {html} for pre-built markup
+function table(head, rows) {
+  const th = head.map((h, i) => `<th align="${i ? 'right' : 'left'}" style="padding:8px 6px;font-size:13px;font-weight:600;color:${MUTED};border-bottom:1px solid ${RULE}">${esc(h)}</th>`).join('');
+  const tb = rows.map((r) => `<tr>${r.map((c, i) => {
+    const [t, st] = Array.isArray(c) ? c : [c, ''];
+    const inner = t && typeof t === 'object' ? t.html : esc(t);
+    return `<td align="${i ? 'right' : 'left'}" valign="top" style="padding:8px 6px;font-size:15px;line-height:21px;border-bottom:1px solid #eaeef2;${st}">${inner}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr>${th}</tr>${tb}</table></td></tr>`;
 }
+const cellText = (c) => (Array.isArray(c) ? c[0] : c && typeof c === 'object' ? c.text : c);
 
-function tile(value, label, note, status, statusText) {
-  return `<td class="tile" width="50%" valign="top" style="padding:6px;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${LINE};border-radius:8px;background:#ffffff;">
-    <tr><td style="padding:14px 16px;font-family:${FONT};">
-      <div style="font-size:12px;color:${MUTED};text-transform:uppercase;letter-spacing:.5px;font-weight:600;">${esc(label)}</div>
-      <div style="font-size:30px;line-height:36px;font-weight:700;color:${INK};padding:4px 0 2px;">${esc(value)}</div>
-      <div style="font-size:12px;line-height:17px;color:${MUTED};padding-bottom:6px;">${esc(note)}</div>
-      ${pill(status, statusText)}
-    </td></tr>
-  </table>
-</td>`;
+// Verdict cell against the gold standard: arrow + word, coloured only once there is enough to judge.
+function goldCell(status, aboveIsGood) {
+  if (status === 'early') return 'Too early';
+  if (status === 'good') return [`${aboveIsGood ? '▲' : '▼'} on target`, GOOD];
+  return [`${aboveIsGood ? '▼' : '▲'} off target`, BAD];
 }
-
-function link(href, text) {
-  return href ? `<a href="${esc(href)}" style="color:${ACCENT};text-decoration:none;font-weight:600;">${esc(text)}</a>` : '';
-}
-
-function personRow(p, extra) {
-  const meta = [p.title, p.company].filter(Boolean).join(', ');
-  const links = [link(p.gmail, 'Gmail thread'), link(p.linkedin, 'LinkedIn')].filter(Boolean).join(' &nbsp;·&nbsp; ');
-  return `<tr><td style="padding:10px 0;border-top:1px solid ${LINE};font-family:${FONT};">
-  <div style="font-size:14px;line-height:20px;color:${INK};font-weight:600;">${esc(p.name)} ${extra || ''}</div>
-  ${meta ? `<div style="font-size:13px;line-height:18px;color:${MUTED};">${esc(meta)}</div>` : ''}
-  ${p.snippet ? `<div style="font-size:13px;line-height:18px;color:${INK};padding-top:4px;font-style:italic;">"${esc(p.snippet.slice(0, 160))}${p.snippet.length > 160 ? '...' : ''}"</div>` : ''}
-  ${links ? `<div style="font-size:12px;line-height:18px;padding-top:4px;">${links}</div>` : ''}
-</td></tr>`;
-}
-
-function section(title, inner, sub) {
-  return `<tr><td style="padding:24px 24px 0;font-family:${FONT};">
-  <div style="font-size:16px;line-height:22px;font-weight:700;color:${INK};">${esc(title)}</div>
-  ${sub ? `<div style="font-size:12px;line-height:17px;color:${MUTED};padding-top:2px;">${esc(sub)}</div>` : ''}
-  <div style="padding-top:8px;">${inner}</div>
-</td></tr>`;
-}
-
-const none = (t) => `<div style="font-family:${FONT};font-size:13px;line-height:18px;color:${MUTED};padding:10px 0;border-top:1px solid ${LINE};">${esc(t)}</div>`;
+const n_of = (a, b) => `${fmtPct(pct(a, b))} (${a} of ${b})`;
 
 function subjectFor(s, mode) {
-  const d = new Intl.DateTimeFormat('en-US', { timeZone: s.tz, month: 'short', day: 'numeric' }).format(s.read_at);
-  const base = `Lobster ICP outreach: ${d}: ${s.sent} sent, ${Math.round(s.open_pct)}% open, ${s.replied} ${s.replied === 1 ? 'reply' : 'replies'}`;
+  const d = dayLabel(s.tz, s.read_at);
+  const judge = s.status.open === 'early' ? 'too early to judge' : s.status.open === 'good' && s.status.reply === 'good' ? 'at gold standard' : 'below gold standard';
+  const base = `Lobster outreach ${d}: ${s.booked} of ${s.goal} calls booked, ${s.sent} sent, ${judge}`;
   return mode === 'sample' ? `[SAMPLE for QA] ${base}` : base;
 }
 
-function renderHtml(s, { banner } = {}) {
-  const th = (t, align = 'right') => `<th style="padding:8px 4px;font-family:${FONT};font-size:11px;line-height:14px;color:${MUTED};text-transform:uppercase;letter-spacing:.3px;font-weight:600;text-align:${align};border-bottom:1px solid ${LINE};">${t}</th>`;
-  const td = (v, n, bold, align = 'right') => `<td style="padding:8px 4px;font-family:${FONT};font-size:13px;line-height:17px;color:${INK};text-align:${align};${bold ? 'font-weight:700;' : ''}border-bottom:1px solid ${LINE};">${esc(v)}${n != null ? `<br><span style="font-size:11px;color:${MUTED};font-weight:400;">${fmtPct(n)}</span>` : ''}</td>`;
-  const dayRow = (d, bold) => `<tr>${td(d.label, null, bold, 'left')}${td(d.sent, null, bold)}${td(d.opened, pct(d.opened, d.sent), bold)}${td(d.replied, pct(d.replied, d.sent), bold)}${td(d.positive, null, bold)}${td(d.bounced, pct(d.bounced, d.sent), bold)}${td(d.booked, null, bold)}</tr>`;
-  const table = s.days.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-  <tr>${th('Day', 'left')}${th('Sent')}${th('Opened')}${th('Replied')}${th('Yes')}${th('Bounced')}${th('Booked')}</tr>
-  ${s.days.map((d) => dayRow(d)).join('')}${s.days.length > 1 ? dayRow(s.total, true) : ''}
-</table>` : none('Nothing sent yet.');
+function build(s, { sample, to, cc }) {
+  const N = new Notes(), links = [];
+  const L = (label, url) => { links.push([label, url]); return links.length; };
+  const H = [], T = [];
+  const d = dayLabel(s.tz, s.read_at);
+  const nJudge = N.ref(`Gold standard: 60% open, 10% reply, under 1% bounce. Opens and replies are judged only on invites at least a day old, and only once ${MIN_JUDGE} of them are; until then the verdict says "Too early". Bounces arrive within minutes, so they are judged on everything sent once ${MIN_JUDGE} have gone.`);
+  const nOpen = N.ref('Opens are approximate. Apple Mail loads every tracking image (so some "opens" are not people), and some apps block the image (so some real opens are missed). Replies and bounces are exact: they are read from the sending Gmail.');
+  const nGmail = () => N.ref('Gmail links open in the jeff@nitrosend.com mailbox that sent the invites.');
 
-  const replied = s.repliers.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${s.repliers.map((p) => personRow(p,
-    BOOKED.includes(p.stage) ? pill('good', p.stage) : p.positive ? pill('good', 'Said yes') : pill('none', 'Replied'))).join('')}</table>` : none('No replies yet.');
-  const openers = s.openers.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${s.openers.map((p) => personRow(p,
-    `<span style="font-size:12px;color:${MUTED};font-weight:400;">${p.opens > 1 ? `opened ${p.opens} times` : 'opened'}</span>`)).join('')}</table>` : none('No opens yet.');
-
-  const tOpen = s.status.open === 'early' ? 'Too early' : s.status.open === 'good' ? 'On target' : 'Below gold';
-  const tiles = [
-    [tile(s.sent, 'Sent', `${s.queued} still in the queue`, 'none'), tile(fmtPct(s.open_pct), 'Opened (approx.)', `${s.opened} people. Gold standard 60%`, s.status.open, tOpen)],
-    [tile(fmtPct(s.reply_pct), 'Replied', `${s.replied} people. Gold standard 10%`, s.status.reply), tile(fmtPct(s.positive_pct), 'Positive replies', `${s.positive} said yes to a call`, 'none')],
-    [tile(fmtPct(s.bounce_pct), 'Bounced', `${s.bounced} people. Gold standard under 1%`, s.status.bounce), tile(`${s.booked} of ${s.goal}`, 'Calls booked', `Goal: ${s.goal} calls (the A$1k gift card budget)`, s.booked >= s.goal ? 'good' : 'none', s.booked >= s.goal ? 'Goal met' : '')],
-    [tile(`${s.gifts} of ${s.goal}`, 'Gift cards sent', 'Sent after each call is done', 'none'), tile(s.queued, 'Queue left', s.days_left ? `About ${s.days_left} more working ${s.days_left === 1 ? 'day' : 'days'} at ${s.daily_limit} a day` : 'Queue is empty', 'none')],
-  ].map((r) => `<tr>${r.join('')}</tr>`).join('');
-
-  const readEt = stamp(s.tz, s.read_at), readSyd = stamp('Australia/Sydney', s.read_at);
-  return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">
-<title>Lobster ICP outreach</title>
-<style>@media only screen and (max-width:620px){.wrap{width:100% !important}.tile{display:block !important;width:100% !important;box-sizing:border-box}}</style>
-</head>
-<body style="margin:0;padding:0;background:${BG};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BG};"><tr><td align="center" style="padding:16px 8px;">
-<table role="presentation" class="wrap" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:10px;overflow:hidden;">
-  <tr><td style="height:4px;line-height:4px;font-size:0;background:${ACCENT};">&nbsp;</td></tr>
-  ${banner ? `<tr><td style="padding:12px 24px;background:#fff6ec;border-bottom:1px solid #ffd9bf;font-family:${FONT};font-size:13px;line-height:19px;color:#7a2e00;">${banner}</td></tr>` : ''}
-  <tr><td style="padding:22px 24px 4px;font-family:${FONT};">
-    <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:${ACCENT};font-weight:700;">Nitrosend · Lobster ICP outreach</div>
-    <div style="font-size:22px;line-height:28px;font-weight:700;color:${INK};padding-top:6px;">Paid customer-research calls with our exact buyer</div>
-    <div style="font-size:13px;line-height:19px;color:${MUTED};padding-top:6px;">Status as of ${esc(readEt)} (${esc(readSyd)}). Sent from jeff@nitrosend.com.</div>
-  </td></tr>
-  <tr><td style="padding:14px 24px 6px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-      <td style="border-left:3px solid ${ACCENT};padding:10px 14px;background:#fafafa;font-family:${FONT};font-size:15px;line-height:22px;color:${INK};">${esc(s.verdict)}</td>
-    </tr></table>
-  </td></tr>
-  <tr><td style="padding:8px 18px 0;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${tiles}</table>
-  </td></tr>
-  <tr><td style="padding:6px 24px 0;font-family:${FONT};font-size:12px;line-height:17px;color:${MUTED};">Gold standard: 60% open, 10% reply, under 1% bounce. Opens and replies are judged only on invites at least a day old. ${esc(s.plan_line)}</td></tr>
-  ${section('By day', table, 'US Eastern days. Percentages are of that day\'s sends.')}
-  ${section(`Replied or booked (${s.repliers.length})`, replied)}
-  ${section(`Opened, no reply yet (${s.openers.length})`, openers)}
-  <tr><td style="padding:24px 24px 4px;" align="left">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:6px;background:${ACCENT};">
-      <a href="${BOARD}" style="display:inline-block;padding:11px 20px;font-family:${FONT};font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Open the Notion board</a>
-    </td></tr></table>
-  </td></tr>
-  <tr><td style="padding:16px 24px 22px;font-family:${FONT};font-size:11px;line-height:16px;color:#9a9a9a;">Opens are approximate: Apple Mail loads every tracking image, and some apps block it. Replies and bounces are read from the sending Gmail. Gmail thread links open in jeff@nitrosend.com.</td></tr>
-</table>
-</td></tr></table>
-</body></html>`;
-}
-
-function renderText(s, { banner } = {}) {
-  const L = [];
-  if (banner) L.push(banner, '');
-  L.push('NITROSEND: LOBSTER ICP OUTREACH', `Status as of ${stamp(s.tz, s.read_at)} (${stamp('Australia/Sydney', s.read_at)})`, '', s.verdict, '');
-  const st = (k) => ({ good: 'on target', below: 'below gold', early: 'too early to judge' }[k]);
-  L.push(`Sent: ${s.sent}`,
-    `Opened (approx.): ${fmtPct(s.open_pct)} (${s.opened}). Gold 60%: ${st(s.status.open)}`,
-    `Replied: ${fmtPct(s.reply_pct)} (${s.replied}). Gold 10%: ${st(s.status.reply)}`,
-    `Positive replies: ${fmtPct(s.positive_pct)} (${s.positive})`,
-    `Bounced: ${fmtPct(s.bounce_pct)} (${s.bounced}). Gold under 1%: ${st(s.status.bounce)}`,
-    `Calls booked: ${s.booked} of ${s.goal}`,
-    `Gift cards sent: ${s.gifts} of ${s.goal}`,
-    `Queue left: ${s.queued}${s.days_left ? ` (about ${s.days_left} more working days at ${s.daily_limit} a day)` : ''}`,
-    s.plan_line, '');
-  L.push('BY DAY (US Eastern): sent / opened / replied / yes / bounced / booked');
-  for (const d of [...s.days, ...(s.days.length > 1 ? [s.total] : [])]) L.push(`${d.label}: ${d.sent} / ${d.opened} / ${d.replied} / ${d.positive} / ${d.bounced} / ${d.booked}`);
-  const ppl = (p) => [`- ${p.name}${[p.title, p.company].filter(Boolean).length ? `, ${[p.title, p.company].filter(Boolean).join(', ')}` : ''}`,
-    p.gmail ? `  Gmail: ${p.gmail}` : '', p.linkedin ? `  LinkedIn: ${p.linkedin}` : ''].filter(Boolean).join('\n');
-  L.push('', `REPLIED OR BOOKED (${s.repliers.length})`, s.repliers.length ? s.repliers.map(ppl).join('\n') : 'No replies yet.');
-  L.push('', `OPENED, NO REPLY YET (${s.openers.length})`, s.openers.length ? s.openers.map(ppl).join('\n') : 'No opens yet.');
-  L.push('', `Notion board: ${BOARD}`, '', 'Opens are approximate: Apple Mail loads every tracking image, and some apps block it.');
-  return L.join('\n');
-}
-
-// ---------- send ----------
-const encWord = (v) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v, 'utf8').toString('base64')}?=`);
-function mime({ from, to, cc, subject, text, html }) {
-  const b = 'rep' + Math.random().toString(36).slice(2);
-  const head = [`From: ${from}`, `To: ${to}`, ...(cc?.length ? [`Cc: ${cc.join(', ')}`] : []), `Subject: ${encWord(subject)}`, 'MIME-Version: 1.0'];
-  return [...head, `Content-Type: multipart/alternative; boundary="${b}"`, '',
-    `--${b}`, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(text, 'utf8').toString('base64'),
-    `--${b}`, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', Buffer.from(html, 'utf8').toString('base64'),
-    `--${b}--`, ''].join('\r\n');
-}
-
-async function send(m, { to, cc, subject, text, html }) {
-  const from = `${encWord(m.from_name || 'Jeff Deutsch')} <${m.email}>`;
-  const raw = mime({ from, to, cc, subject, text, html });
-  const headers = raw.split('\r\n\r\n')[0];
-  if (MODE === 'sample') {
-    // Hard guard: the sample goes to Jeff only.
-    if (to !== TO || cc?.length || /^cc:/im.test(headers) || /^bcc:/im.test(headers) || /george@|edward@/i.test(headers)) throw new Error('sample guard: refusing, recipients are not Jeff only');
+  // ---- top line (sample only) + date line + verdict box ----
+  if (sample) {
+    const t = `SAMPLE for QA. Only you got this. Will go to: Jeff, cc ${cc.join(', ')}.`;
+    H.push(`<tr><td style="font-size:14px;line-height:20px;color:${INK};padding:0 0 12px"><b>SAMPLE for QA.</b> Only you got this. Will go to: Jeff, cc ${cc.map(esc).join(', ')}.</td></tr>`);
+    T.push(t, '');
   }
-  const r = await gapi(m, 'messages/send', { method: 'POST', body: { raw: Buffer.from(raw, 'utf8').toString('base64url') } });
-  const check = await gapi(m, `messages/${r.id}?format=metadata&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject`);
-  return { id: r.id, threadId: r.threadId, headers: check.payload?.headers || [] };
+  H.push(`<tr><td style="font-size:13px;color:${MUTED};padding:0 0 8px">${esc(d)} · Nitrosend Lobster ICP outreach</td></tr>`);
+  T.push(`${d} · Nitrosend Lobster ICP outreach`, '');
+  const v1 = `Lobster outreach: ${s.booked} of ${s.goal} calls booked.`;
+  const v2 = s.verdict.replace(/\s*\d+ of \d+ calls booked\.$/, '');
+  const v3 = `${s.sent} invites sent, ${s.opened} opened, ${s.replied} ${s.replied === 1 ? 'reply' : 'replies'}, ${s.bounced} bounced. ${s.gifts} of ${s.goal} gift cards sent. ${s.queued} people left in the queue${s.days_left ? `, about ${s.days_left} more working ${s.days_left === 1 ? 'day' : 'days'}` : ''}.`;
+  H.push(`<tr><td style="background:#f6f8fa;border:1px solid ${RULE};padding:14px 16px;font-size:16px;line-height:24px;color:${INK}">`
+    + `<p style="margin:0 0 8px"><b>${esc(v1)}</b></p><p style="margin:0 0 8px">${esc(v2)}<sup>${nJudge}</sup></p><p style="margin:0 0 8px">${esc(v3)}</p>`
+    + `<p style="margin:0;font-size:14px">Proof: ${a(BOARD, 'Notion board')}</p></td></tr>`);
+  const kB = L('Notion board (every person and stage)', BOARD);
+  T.push(v1, `${v2} [${nJudge}]`, v3, `Proof: Notion board [S${kB}]`, '');
+
+  // ---- gold standard ----
+  H.push(h2('How the invites are doing against the gold standard')); T.push('HOW THE INVITES ARE DOING AGAINST THE GOLD STANDARD');
+  const it = `All ${s.sent} invites sent so far. ${s.judged.n} of them are a day old.`;
+  H.push(intro(it, nJudge)); T.push(`  ${it} [${nJudge}]`);
+  const gRows = [
+    [{ html: `Opened (approx.)<sup>${nOpen}</sup>`, text: 'Opened (approx.)' }, n_of(s.opened, s.sent), '60% or more', goldCell(s.status.open, true)],
+    ['Replied', n_of(s.replied, s.sent), '10% or more', goldCell(s.status.reply, true)],
+    ['Said yes to a call', n_of(s.positive, s.sent), '', ''],
+    ['Bounced', n_of(s.bounced, s.sent), 'under 1%', goldCell(s.status.bounce, false)],
+  ];
+  H.push(table(['Invites', 'Now', 'Gold standard', 'Verdict'], gRows));
+  for (const r of gRows) T.push(`  ${cellText(r[0])}: ${r[1]}${r[2] ? `, gold ${r[2]}, ${cellText(r[3]).replace(/^[▲▼] /, '')}` : ''}`);
+  T.push('');
+
+  // ---- calls, gift cards, queue ----
+  H.push(h2('Calls, gift cards and the queue')); T.push('CALLS, GIFT CARDS AND THE QUEUE');
+  H.push(intro(`Goal: ${s.goal} calls, each paid with a gift card after the call (the A$1k budget).`));
+  T.push(`  Goal: ${s.goal} calls, each paid with a gift card after the call (the A$1k budget).`);
+  const cRows = [
+    ['Calls booked', String(s.booked), String(s.goal), s.booked >= s.goal ? ['▲ goal met', GOOD] : `${s.goal - s.booked} to go`],
+    ['Gift cards sent', String(s.gifts), String(s.goal), s.gifts >= s.goal ? ['▲ goal met', GOOD] : `${s.goal - s.gifts} to go`],
+    ['People left in the queue', String(s.queued), '', s.days_left ? `about ${s.days_left} working ${s.days_left === 1 ? 'day' : 'days'}` : 'queue empty'],
+  ];
+  H.push(table(['', 'Done', 'Goal', 'Left'], cRows));
+  for (const r of cRows) T.push(`  ${r[0]}: ${r[1]}${r[2] ? ` of ${r[2]}` : ''}, ${cellText(r[3]).replace(/^▲ /, '')}`);
+  H.push(para(esc(s.plan_line), 14)); T.push('  ' + s.plan_line, '');
+
+  // ---- by day (two 4-column tables) ----
+  H.push(h2('By day')); T.push('BY DAY');
+  if (s.days.length) {
+    H.push(intro("US Eastern days. Percentages are of that day's invites.", nOpen));
+    T.push(`  US Eastern days. Percentages are of that day's invites. [${nOpen}]`);
+    const days = [...s.days, ...(s.days.length > 1 ? [s.total] : [])];
+    const pc = (x, n) => (n ? `${x} (${fmtPct(pct(x, n))})` : String(x));
+    const bold = (r, i) => (i === s.days.length ? r.map((c) => [cellText(c), 'font-weight:600']) : r);
+    H.push(table(['Day', 'Sent', 'Opened', 'Replied'], days.map((x, i) => bold([x.label, String(x.sent), pc(x.opened, x.sent), pc(x.replied, x.sent)], i))));
+    H.push(table(['Day', 'Said yes', 'Bounced', 'Calls booked'], days.map((x, i) => bold([x.label, String(x.positive), pc(x.bounced, x.sent), String(x.booked)], i))));
+    T.push('  Day: sent / opened / replied / said yes / bounced / calls booked');
+    for (const x of days) T.push(`  ${x.label}: ${x.sent} / ${x.opened} / ${x.replied} / ${x.positive} / ${x.bounced} / ${x.booked}`);
+  } else { H.push(para('Nothing sent yet.')); T.push('  Nothing sent yet.'); }
+  T.push('');
+
+  // ---- people ----
+  const who = (p) => ({ html: `<b>${esc(p.name)}</b>${[p.title, p.company].filter(Boolean).length ? `<br><span style="font-size:13px;color:${MUTED}">${esc([p.title, p.company].filter(Boolean).join(', '))}</span>` : ''}`
+    + (p.snippet ? `<br><span style="font-size:13px;color:${INK}"><i>"${esc(p.snippet.slice(0, 160))}${p.snippet.length > 160 ? '...' : ''}"</i></span>` : ''), text: p.name });
+  const lk = (p) => ({ html: [p.gmail && a(p.gmail, 'Gmail'), p.linkedin && a(p.linkedin, 'LinkedIn')].filter(Boolean).join('<br>') || 'n/a', text: '' });
+  const pText = (p, st) => [`  - ${p.name}${[p.title, p.company].filter(Boolean).length ? `, ${[p.title, p.company].filter(Boolean).join(', ')}` : ''}: ${st}`,
+    p.snippet ? `    "${p.snippet.slice(0, 160)}"` : '', p.gmail ? `    Gmail: ${p.gmail}` : '', p.linkedin ? `    LinkedIn: ${p.linkedin}` : ''].filter(Boolean).join('\n');
+
+  H.push(h2(`Who replied or booked (${s.repliers.length})`)); T.push(`WHO REPLIED OR BOOKED (${s.repliers.length})`);
+  if (s.repliers.length) {
+    const g = nGmail(); H.push(intro('Newest reply first.', g)); T.push(`  Newest reply first. [${g}]`);
+    const st = (p) => (BOOKED.includes(p.stage) ? [p.stage, GOOD] : p.positive ? ['Said yes', GOOD] : 'Replied');
+    H.push(table(['Person', 'Status', 'Links'], s.repliers.map((p) => [who(p), st(p), lk(p)])));
+    for (const p of s.repliers) T.push(pText(p, cellText(st(p))));
+  } else { H.push(para('No replies yet.')); T.push('  No replies yet.'); }
+  T.push('');
+
+  H.push(h2(`Who opened, no reply yet (${s.openers.length})`)); T.push(`WHO OPENED, NO REPLY YET (${s.openers.length})`);
+  if (s.openers.length) {
+    const g = nGmail(); H.push(intro('Most opens first. Opens are approximate.', `${nOpen},${g}`)); T.push(`  Most opens first. Opens are approximate. [${nOpen}, ${g}]`);
+    const op = (p) => (p.opens > 1 ? `${p.opens} times` : 'once');
+    H.push(table(['Person', 'Opened', 'Links'], s.openers.map((p) => [who(p), op(p), lk(p)])));
+    for (const p of s.openers) T.push(pText(p, `opened ${op(p)}`));
+  } else { H.push(para('No opens yet.')); T.push('  No opens yet.'); }
+  T.push('');
+  H.push(rule());
+
+  // ---- notes + links ----
+  N.ref(`Read ${clock('Australia/Sydney', s.read_at)} Sydney (${clock(s.tz, s.read_at)} US Eastern). Invites go from jeff@nitrosend.com.`);
+  H.push(h2('Notes'));
+  H.push(para(`<ol style="margin:0;padding-left:20px;font-size:13px;line-height:19px;color:${MUTED}">${N.items.map((x) => `<li style="margin:0 0 6px">${esc(x)}</li>`).join('')}</ol>`));
+  T.push('NOTES', ...N.items.map((x, i) => `  [${i + 1}] ${x}`), '');
+  H.push(h2('Links'));
+  H.push(para(`<ol style="margin:0;padding-left:20px;font-size:13px;line-height:19px">${links.map(([l, u]) => `<li style="margin:0 0 4px">${a(u, l)}</li>`).join('')}</ol>`));
+  T.push('LINKS', ...links.map(([l, u], i) => `  [S${i + 1}] ${l}: ${u}`));
+
+  const pre = `${v1} ${s.sent} sent, ${s.opened} opened, ${s.replied} ${s.replied === 1 ? 'reply' : 'replies'}, ${s.bounced} bounced.`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>`
+    + `<body style="margin:0;padding:0;background:#ffffff"><div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(pre)}${'&#8204;&nbsp;'.repeat(40)}</div>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:16px">`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;font-family:${FONT};color:${INK}">`
+    + H.join('') + '</table></td></tr></table></body></html>';
+  return { html, text: T.join('\n') + '\n' };
+}
+
+// ---------- send (Nitrosend, same path as the OpenLot daily email) ----------
+// POST https://api.nitrosend.com/v1/my/messages with the thatsheaps account secret key from ~/.claude-secrets/nitrosend.json,
+// From Jeff Deutsch <jeff@thatsheaps.com>, html + plain-text body. Then polls GET /v1/my/messages/{id} for the status.
+const NS = JSON.parse(fs.readFileSync(`${S}/nitrosend.json`, 'utf8'));
+async function nsFetch(p, opts = {}) {
+  const r = await fetch(NS.base_url + p, { ...opts, headers: { Authorization: `Bearer ${NS.secret_key}`, 'Content-Type': 'application/json' } });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch { j = { raw: t.slice(0, 400) }; }
+  if (!r.ok) throw new Error(`Nitrosend ${r.status}: ${t.slice(0, 400)}`);
+  return j;
+}
+
+async function send({ to, cc, subject, text, html, key }) {
+  const payload = { channel: 'email', to, subject, body: text, html, from: FROM, idempotency_key: key };
+  if (cc?.length) payload.cc = cc;
+  if (MODE === 'sample') {
+    // Hard guard: the sample goes to Jeff only (checked on the payload fields, not the body text, which names George and Edward).
+    if (payload.to !== SAMPLE_TO || 'cc' in payload || 'bcc' in payload) throw new Error('sample guard: refusing, recipients are not Jeff only');
+  }
+  const r = await nsFetch('/v1/my/messages', { method: 'POST', body: JSON.stringify(payload) });
+  const id = r.id ?? r.data?.id ?? r.message?.id;
+  let st = r;
+  for (let i = 0; i < 12 && id; i++) {
+    st = await nsFetch(`/v1/my/messages/${id}`);
+    const status = st.status ?? st.data?.status ?? st.message?.status;
+    if (status && !['queued', 'pending', 'accepted', 'processing', 'sending'].includes(status)) break;
+    await new Promise((res) => setTimeout(res, 5000));
+  }
+  return { id, status: st.status ?? st.data?.status ?? st.message?.status, raw: st };
 }
 
 // ---------- main ----------
@@ -311,26 +343,22 @@ if (MODE === 'daily' && !DAILY_ENABLED) {
   process.exit(0);
 }
 
-const banner = MODE === 'sample'
-  ? `<b>SAMPLE for QA.</b> Only you got this. Will go to: Jeff, cc george@nitrosend.com, edward@nitrosend.com.`
-  : null;
-const bannerText = MODE === 'sample' ? 'SAMPLE for QA. Only you got this. Will go to: Jeff, cc george@nitrosend.com, edward@nitrosend.com.' : null;
-const html = renderHtml(s, { banner });
-const text = renderText(s, { banner: bannerText });
+const sample = MODE === 'sample';
+const { html, text } = build(s, { sample, to: sample ? SAMPLE_TO : TO, cc: CC });
 const subject = subjectFor(s, MODE);
 fs.writeFileSync(path.join(out, 'report.html'), html);
 fs.writeFileSync(path.join(out, 'report.txt'), `Subject: ${subject}\n\n${text}`);
 console.log(JSON.stringify({ mode: MODE, subject, sent: s.sent, open_pct: s.open_pct, replied: s.replied, mature: s.mature, status: s.status, out }, null, 1));
 
 if (MODE === 'sample') {
-  const r = await send(d.m, { to: TO, cc: [], subject, text, html });
-  await logEvent(USER_ID, 'outreach_report', { mode: 'sample', to: TO, gmail_id: r.id, thread: r.threadId });
-  console.log(JSON.stringify({ sent: true, id: r.id, threadId: r.threadId, url: gmailMessageUrl(SENDER, null, r.threadId), headers: r.headers }, null, 1));
+  const r = await send({ to: SAMPLE_TO, subject, text, html, key: `lobster-outreach-report-sample-${Date.now()}` });
+  await logEvent(USER_ID, 'outreach_report', { mode: 'sample', to: SAMPLE_TO, via: 'nitrosend', ns_id: r.id, status: r.status });
+  console.log(JSON.stringify({ sent: true, nitrosend_id: r.id, status: r.status }, null, 1));
 } else if (MODE === 'daily') {
   const today = localDate(s.tz, s.read_at).key;
   const dup = await sql`SELECT 1 FROM lobster_events WHERE user_id = ${USER_ID} AND kind = 'outreach_report' AND detail->>'mode' = 'daily' AND detail->>'date' = ${today} LIMIT 1`;
   if (dup.length) { console.log(`Already sent for ${today}.`); process.exit(0); }
-  const r = await send(d.m, { to: TO, cc: CC, subject, text, html });
-  await logEvent(USER_ID, 'outreach_report', { mode: 'daily', date: today, to: TO, cc: CC, gmail_id: r.id, thread: r.threadId });
-  console.log(JSON.stringify({ sent: true, id: r.id, threadId: r.threadId }, null, 1));
+  const r = await send({ to: TO, cc: CC, subject, text, html, key: `lobster-outreach-report-daily-${today}` });
+  await logEvent(USER_ID, 'outreach_report', { mode: 'daily', date: today, to: TO, cc: CC, via: 'nitrosend', ns_id: r.id, status: r.status });
+  console.log(JSON.stringify({ sent: true, nitrosend_id: r.id, status: r.status }, null, 1));
 }
