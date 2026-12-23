@@ -9,6 +9,10 @@
       "destination": "/api/track?k=g&t=:t"
     },
     {
+      "source": "/report/unsubscribe",
+      "destination": "/api/track?k=unsub"
+    },
+    {
       "source": "/ns/start",
       "destination": "/api/ns?step=start"
     },
