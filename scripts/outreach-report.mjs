@@ -19,6 +19,7 @@ process.env.DATABASE_URL ||= JSON.parse(fs.readFileSync(`${S}/neon-nitrosend.jso
 process.env.ENC_KEY ||= JSON.parse(fs.readFileSync(`${S}/lobster-mcp.json`, 'utf8')).ENC_KEY;
 const { sql, logEvent } = await import('../lib/db.js');
 const { gmailMessageUrl } = await import('../lib/gmail.js');
+const { BOOKED_STAGES: BOOKED, GIFT_STAGES } = await import('../lib/stages.js');
 
 const USER_ID = 44;
 const MAILBOX_ID = 2;
@@ -32,7 +33,6 @@ const GOLD = { open: 60, reply: 10, bounce: 1 };
 const MATURE_H = 24; // judge rates only on invites at least a day old, as the drip throttle does
 const MIN_JUDGE = 10; // and only once at least this many have matured
 const BOARD = 'https://app.notion.com/p/437c52cac9b081d6b799cc3b08af20c4';
-const BOOKED = ['Booked', 'Call done', 'Gift card sent'];
 
 const args = new Set(process.argv.slice(2));
 const MODE = args.has('--daily') ? 'daily' : args.has('--sample') ? 'sample' : 'dry';
@@ -57,7 +57,7 @@ const pct = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : 0);
 const fmtPct = (x) => `${Number.isInteger(x) ? x : x.toFixed(1)}%`;
 const opened = (r) => !!(r.opened_at || r.replied_at);
 const booked = (r) => BOOKED.includes(r.stage);
-const gift = (r) => !!r.gift_card_sent_at || r.stage === 'Gift card sent';
+const gift = (r) => !!r.gift_card_sent_at || GIFT_STAGES.includes(r.stage);
 
 function localDate(tz, d) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
